@@ -1,58 +1,33 @@
-# 拾年 ChronoAlbum 1.0.0
+# ChronoAlbum (拾年 ChronoAlbum)
 
-<!-- toparrow-author -->
-**Author:** [栈外手记](https://www.toparrow.top/web/publisher/%E6%A0%88%E5%A4%96%E6%89%8B%E8%AE%B0)
+By [栈外手记](https://www.toparrow.top/web/publisher/%E6%A0%88%E5%A4%96%E6%89%8B%E8%AE%B0)
 
-[This version on TopArrow](https://www.toparrow.top/web/version/top4884818099-xwnpci)
-<!-- /toparrow-author -->
+Bring local folders together into albums. Browse, search, and favorite photos and videos while keeping originals in place.
 
+![screenshot](https://cos.toparrow.top/appscreenshot/20261116_7df0218339824e01.jpg)
 
-把分散在本机磁盘、外接硬盘中的照片与视频，汇成自己的相簿。
+![screenshot](https://cos.toparrow.top/appscreenshot/20261116_d461185bd9b83c8b.jpg)
 
-## 运行类型
+**Tags:** Photo Organizing
 
-这是 Electron 桌面应用。顶箭按 `manifest.json` 中的 `runtime.type: electron` 与 `entry.main: .` 打开应用根，Electron 再读取 `package.json` 的 `main: main.js`，创建原生窗口、文件夹选择器及沙箱界面。后台数据库和扫描 Worker 使用 Electron 内置的 Node 能力，不是另一个 Node 网页服务，也不需要监听端口。
+## Versions
 
-`package.json` 中的 `devDependencies.electron` 是实际桌面运行时的开发依赖声明，顶箭也用它识别应用类型。运行时由顶箭提供，无需执行 npm install，发布包不包含 Electron 二进制。
+| Version | Author | About |
+| --- | --- | --- |
+| [ChronoAlbum](https://github.com/TopArrow-Tech/top4884818099) | [栈外手记](https://www.toparrow.top/web/publisher/%E6%A0%88%E5%A4%96%E6%89%8B%E8%AE%B0) | ChronoAlbum is a local photo and video organizer for memories scattered across your computer and external drives. ### Mu… [On TopArrow](https://www.toparrow.top/web/version/top4884818099-xwnpci) |
 
-## 开始使用
+## Get the app
 
-在顶箭「我的发布」中打开本应用。点击「新建相簿」，填写名称、简介并选择一个或多个文件夹，保存后自动后台扫描。文件夹包含子目录，符号链接不参与扫描。同一目录可以用于多个相簿，重叠目录中的同一实际文件会去重；不同路径的独立副本仍是不同媒体。
+Download and run it with [TopArrow](https://www.toparrow.top/web/download.php). In the TopArrow market, search for the version code. Then modify it with your own AI coding tool.
 
-相簿支持文件名、日期范围、格式、媒体种类及来源目录的组合检索，支持名称和拍摄时间排序。右侧年、月、日时间轴可限定时间范围；建议先选年份，再切到月或日。可通过「全部照片与视频」跨相簿搜索。
+## Feedback and your own version
 
-打开媒体后可收藏、查看位置、设置当前相簿封面。收藏在全部相簿中共享。方向键切换，Esc 关闭；视频使用内置播放器或系统默认程序。
+TopArrow publishes this repository for the creator. It does not accept issues or pull requests.
 
-## 鼠标与查看工具
+To send feedback, open the version page on TopArrow and contact the creator.
 
-拖动左侧导航与内容之间的分隔线可调整侧栏宽度，应用会记住设置。双击分隔线恢复默认；聚焦分隔线后也可用左右方向键调整、Home 还原。
+To make your own version, install it in TopArrow, change it with an AI coding tool, and publish it. A published version can show up here as its own branch.
 
-打开照片或视频后，使用滚轮在鼠标指向的位置缩放，放大后按住左键拖动。工具栏提供放大／缩小、适应窗口、1:1、左右旋转 90°、水平／垂直翻转及还原。图片双击可切换原始尺寸与适应窗口。快捷键：+／- 缩放，R 右转、Shift+R 左转，H／V 翻转，0 还原。所有操作只改变当前查看效果，切换文件后复位，不会保存到原片。
+## License
 
-在媒体卡片或查看画面上点击右键，可查看、在文件夹中显示、系统打开、复制文件路径、收藏／取消收藏；在相簿中还能设为封面。查看器菜单另有旋转／翻转及视频播放／暂停。菜单支持上下键选择、Enter 执行、Esc 关闭。来源离线时，访问原始文件的菜单项会禁用。
-
-## 原始文件与离线来源
-
-应用只读取已选择目录中的媒体，不复制、移动、改名、删除或修改原始文件。删除相簿和移除来源仅修改关联关系。来源离线时保留索引和已有缓存；来源恢复后可手动增量扫描。运行期间每五分钟自动检查并增量扫描已绑定来源。
-
-来源目录被另一个不同身份的目录替换时，应用会提示身份变化；确认新位置后，可在「来源与扫描」中点击「重新定位」选择文件夹并确认，所有引用它的相簿会同步使用新位置。硬盘盘符变化或原目录整体移动后，也可通过此方式恢复。
-
-## 格式与拍摄时间
-
-可索引 JPEG、PNG、WebP、GIF、HEIC/HEIF、AVIF、TIFF、BMP、常见 RAW，以及 MP4、MOV、WebM、MKV、AVI 等视频文件。
-
-“可索引”不代表每个编码都能在应用内解码。照片预览使用实际图片解码及嵌入式预览，视频预览与播放依赖 Chromium 的解码能力。HEIC、RAW、HEVC 及特殊视频编码可能需要使用已安装的系统默认程序打开；系统也没有对应解码器时，应自行安装适合该媒体的查看软件。应用不会联网下载解码器。
-
-照片尽可能读取 EXIF；MP4/MOV 等尽可能读取容器创建时间。无法提取拍摄时间时使用文件修改时间，界面会标出依据。没有时区的照片拍摄时间按本地墙上时间保存；视频容器时间保留 UTC 标记。文件修改时间可能因外部操作而改变。
-
-## 数据与缓存
-
-数据库、语言偏好、缩略图、预览和 Electron 运行数据全部位于平台提供的 `TOPARROW_DATA_DIR`，不进入发布包。数据库使用 SQLite WAL。缩略图与预览容量默认 4GB，可在设置中调整；为保留离线可浏览能力，离线来源缓存不自动淘汰，必要时允许超过限额。手动清空会同时清除离线缓存。
-
-使用虚拟滚动和受限分页缓存，界面不会一次载入百万个元素。连续浏览优先使用游标查询；随机跳转可使用偏移查询，深分页和复杂文件名过滤可能需要等待。首次扫描速度取决于硬盘、文件数量、元数据复杂度和系统解码能力。
-
-## 版本
-
-应用内版本由 `package.json` 统一维护，当前为 1.0.0。顶箭市场发布编号由平台分配，manifest 不写 version。
-
-第三方组件：exifr 7.1.3（MIT），许可见 `vendor/exifr/LICENSE`。全部运行资源本地打包，无遥测、无外部资源和云端上传。
+The code TopArrow added a license file for is under the MIT License. See LICENSE. Files that already carry their own license stay under that license.
