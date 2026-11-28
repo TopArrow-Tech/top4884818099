@@ -1,0 +1,7 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');
+const {mediaMenuItems}=require('../app/context-menu.cjs');const labels=require('../lang/strings.js');
+const photo={kind:'photo',favorite:0,locations:[{present:1,status:'online'}],albums:[{id:3,name:'Album'}]};
+test('media menu offers file actions and cover only in a containing album',()=>{const items=mediaMenuItems(labels.zh,photo,{albumId:3}),actions=items.map(i=>i.action);for(const a of ['view','reveal','openOriginal','copyPath','favorite','cover'])assert.ok(actions.includes(a));assert.ok(!mediaMenuItems(labels.zh,photo,{albumId:99}).some(i=>i.action==='cover'));assert.ok(!mediaMenuItems(labels.en,photo).some(i=>i.action==='cover'));});
+test('offline media keep cached viewing and favorites but cannot open unavailable originals',()=>{const offline={...photo,favorite:1,locations:[{present:1,status:'offline'}]};const items=mediaMenuItems(labels.en,offline,{viewer:true});for(const action of ['reveal','openOriginal'])assert.equal(items.find(i=>i.action===action).enabled,false);assert.equal(items.find(i=>i.action==='favorite').label,'Unfavorite');for(const a of ['view','copyPath','rotateLeft','flipHorizontal','resetView'])assert.ok(items.some(i=>i.action===a));});
+test('video view menu includes playback and does not offer destructive original editing',()=>{const items=mediaMenuItems(labels.zh,{...photo,kind:'video'},{viewer:true});assert.ok(items.some(i=>i.action==='playPause'));assert.ok(!items.some(i=>['delete','rename','move'].includes(i.action)));});

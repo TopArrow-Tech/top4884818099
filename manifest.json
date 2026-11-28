@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "top4884818099",
+  "name": "拾年 ChronoAlbum",
+  "name_en": "ChronoAlbum",
+  "description": "将多个本地文件夹汇成相簿，按时间浏览、检索和收藏照片与视频，原文件保持原位。",
+  "min_platform_version": null,
+  "runtime": {
+    "type": "electron",
+    "min_version": "",
+    "extensions": []
+  },
+  "database": {
+    "type": "sqlite"
+  },
+  "entry": {
+    "public_dir": "",
+    "main": ".",
+    "router": null,
+    "health": "/__health",
+    "index": null
+  },
+  "scripts": {
+    "install": null,
+    "migrate": null,
+    "uninstall": null
+  },
+  "data": {
+    "dirs": [],
+    "schema_version": null
+  },
+  "startup": {
+    "auto_start": false
+  },
+  "ui": {
+    "icon": null,
+    "open_mode": "app_window",
+    "window": null
+  },
+  "author": null,
+  "license": null,
+  "homepage": null
+}

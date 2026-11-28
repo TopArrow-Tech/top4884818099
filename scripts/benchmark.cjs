@@ -1,0 +1,15 @@
+'use strict';
+// Synthetic index only. No user media is read or written.
+const {Store}=require('../app/store.cjs');const fs=require('node:fs');const path=require('node:path');const os=require('node:os');const {performance}=require('node:perf_hooks');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'chrono-million-'));const store=new Store(dir);const count=Number(process.env.CHRONO_BENCH_COUNT)||1000000;
+const source=store.addSource({path:dir,realPath:dir}),album=store.saveAlbum({name:'Synthetic benchmark',sources:[source]});
+const fast=process.env.CHRONO_BENCH_FAST==='1';
+if(fast)store.db.exec('DROP TRIGGER file_membership_add; DROP TRIGGER album_photo_add;');
+const insert=store.sql("INSERT INTO photos(id,identity,name,name_sort,ext,kind,size,mtime,taken,time_source,revision,favorite,album_count) VALUES (?,?,?,?,?,?,?,?,?,'exif','1',?,?)"),link=store.sql("INSERT INTO source_photos VALUES (?,?,?,'bench',1)");
+const start=performance.now();
+for(let base=0;base<count;base+=20000)store.transaction(()=>{for(let i=base;i<Math.min(base+20000,count);i++){const id=i+1,name='memory_'+String(id).padStart(8,'0')+(i%8===0?'.mp4':'.jpg'),date=`${2000+i%26}-${String(1+i%12).padStart(2,'0')}-${String(1+i%28).padStart(2,'0')}T12:00:00`;insert.run(id,'synthetic:'+id,name,name,i%8===0?'mp4':'jpg',i%8===0?'video':'photo',1000000,i,date,i%10===0?1:0,fast?1:0);link.run(source,id,name);}});
+if(fast){store.db.exec(`INSERT INTO album_photos(album_id,photo_id,taken,name_sort) SELECT ${album},id,taken,name_sort FROM photos; INSERT INTO timeline_counts SELECT 0,substr(taken,1,10),kind,ext,favorite,count(*) FROM photos GROUP BY substr(taken,1,10),kind,ext,favorite; INSERT INTO timeline_counts SELECT ${album},day,kind,ext,favorite,n FROM timeline_counts WHERE scope=0;`);store.db.exec(fs.readFileSync(path.join(__dirname,'..','app','summary.sql'),'utf8'));}
+const results={rows:count,seedMode:fast?'bulk fixture (not scanner throughput)':'normal triggers',insertSeconds:((performance.now()-start)/1000).toFixed(2),queries:{}};
+function measure(name,fn){const start=performance.now(),value=fn();results.queries[name]={ms:+(performance.now()-start).toFixed(2),returned:Array.isArray(value)?value.length:value};return value;}
+measure('albumCount',()=>store.count({albumId:album}));const first=measure('first120',()=>store.query({albumId:album,limit:120}));measure('next120Cursor',()=>store.query({albumId:album,limit:120,after:first.at(-1)}));measure('jumpNearEnd120',()=>store.query({albumId:album,limit:120,offset:count-120}));measure('combinedSearch',()=>store.query({albumId:album,q:'memory_0009',kind:'photo',ext:'jpg',from:'2010-01-01',to:'2025-12-31',limit:120}));measure('monthlyTimeline',()=>store.timeline({albumId:album,granularity:'month'}));measure('favorites',()=>store.count({favorite:true}));
+store.close();results.databaseMB=+(fs.statSync(path.join(dir,'chronoalbum.sqlite')).size/1024**2).toFixed(1);console.log(JSON.stringify(results,null,2));fs.rmSync(dir,{recursive:true,force:true});

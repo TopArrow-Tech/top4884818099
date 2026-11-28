@@ -1,0 +1,56 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const fsp=require('node:fs/promises');const os=require('node:os');const path=require('node:path');
+const {Store,fileIdentity,directoryIdentity,revision}=require('../app/store.cjs');const {Scanner}=require('../app/scanner.cjs');
+function setup(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'chrono-test-')),data=path.join(root,'data'),media=path.join(root,'media');fs.mkdirSync(media);const store=new Store(data);t.after(()=>{store.close();fs.rmSync(root,{recursive:true,force:true});});return {root,media,store};}
+function add(store,p){const realPath=fs.realpathSync(p);return store.addSource({path:p,realPath,identity:directoryIdentity(fs.statSync(p),realPath)});}
+async function scan(store,ids){const scanner=new Scanner(store);scanner.enqueue(ids);while(scanner.running)await new Promise(r=>setTimeout(r,10));return store.jobs()[0];}
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/5ioAAAAASUVORK5CYII=','base64');
+test('overlapping sources and hardlinks share one photo; album deletion preserves originals and global favorites',async t=>{
+ const {media,store}=setup(t);const child=path.join(media,'nested');fs.mkdirSync(child);const original=path.join(child,'memory.png');fs.writeFileSync(original,png);fs.linkSync(original,path.join(media,'alias.png'));
+ const a=add(store,media),b=add(store,child);const album1=store.saveAlbum({name:'one',sources:[a,b]}),album2=store.saveAlbum({name:'two',sources:[b]});
+ await scan(store,[a,b]);assert.equal(store.count({albumId:album1}),1);assert.equal(store.count({albumId:album2}),1);assert.equal(store.count(),1);
+ const photo=store.query()[0];store.favorite({id:photo.id,value:true});assert.equal(store.count({albumId:album2,favorite:true}),1);store.cover({albumId:album1,id:photo.id});
+ store.deleteAlbum({id:album1});assert.equal(store.count({albumId:album2}),1);assert.deepEqual(fs.readFileSync(original),png);assert.equal(store.detail({id:photo.id}).favorite,1);
+});
+test('offline source retains index; reconnect restores it; cancelled scans do not invalidate previous rows',async t=>{
+ const {root,media,store}=setup(t);fs.writeFileSync(path.join(media,'memory.png'),png);const source=add(store,media);const album=store.saveAlbum({name:'offline',sources:[source]});await scan(store,[source]);
+ const moved=path.join(root,'disconnected');fs.renameSync(media,moved);await scan(store,[source]);assert.equal(store.sources()[0].status,'offline');assert.equal(store.count({albumId:album}),1);
+ fs.renameSync(moved,media);await scan(store,[source]);assert.equal(store.sources()[0].status,'online');assert.equal(store.query()[0].id,1);
+ const scanner=new Scanner(store);scanner.cancel({id:4});scanner.enqueue([source]);while(scanner.running)await new Promise(r=>setTimeout(r,5));assert.equal(store.jobs()[0].state,'cancelled');assert.equal(store.sql('SELECT present FROM source_photos').get().present,1);
+});
+test('incremental changes retain favorite, mark missing only after successful traversal and reset invalid album covers',async t=>{
+ const {media,store,root}=setup(t);const file=path.join(media,'first.png');fs.writeFileSync(file,png);const source=add(store,media);const album=store.saveAlbum({name:'incremental',sources:[source]});await scan(store,[source]);const photo=store.query()[0];store.favorite({id:photo.id,value:true});store.cover({albumId:album,id:photo.id});
+ fs.appendFileSync(file,Buffer.from('x'));await scan(store,[source]);assert.equal(store.query()[0].id,photo.id);assert.equal(store.query()[0].favorite,1);assert.notEqual(store.query()[0].revision,photo.revision);
+ fs.unlinkSync(file);await scan(store,[source]);assert.equal(store.sql('SELECT present FROM source_photos').get().present,0);assert.equal(store.count(),1);
+ const other=path.join(root,'other');fs.mkdirSync(other);const s2=add(store,other);store.saveAlbum({id:album,name:'changed',sources:[s2]});assert.equal(store.albums()[0].cover_id,null);assert.equal(store.count({albumId:album}),0);
+});
+test('combined filters, literal wildcard filenames, sorting and keyset pagination agree',t=>{
+ const {store,media}=setup(t);const source=add(store,media);const album=store.saveAlbum({name:'search',sources:[source]});
+ const names=['zeta.jpg','a_100%.jpg','alpha.mov'];
+ names.forEach((name,i)=>store.upsertPhoto({identity:'test:'+i,name,name_sort:name.toLowerCase(),ext:name.split('.').at(-1),kind:i===2?'video':'photo',size:100,mtime:i,taken:`2024-0${i+1}-15T12:00:00`,time_source:'exif',revision:String(i),metadata:'{}'},source,name,'test'));
+ assert.equal(store.count({albumId:album,q:'100%',kind:'photo',ext:'jpg',from:'2024-02-01',to:'2024-02-29',sourceId:source}),1);
+ assert.equal(store.count({q:'_'}),1);assert.equal(store.query({sort:'nameAsc'})[0].name,'a_100%.jpg');
+ for(const sort of ['nameAsc','nameDesc','timeAsc','timeDesc']){const all=store.query({sort}),first=store.query({sort,limit:1});const rest=store.query({sort,after:first[0],limit:2});assert.deepEqual([...first,...rest].map(r=>r.id),all.map(r=>r.id));}
+});
+test('directory replacement is reported offline instead of replacing retained media',async t=>{
+ const {root,media,store}=setup(t);fs.writeFileSync(path.join(media,'old.png'),png);const s=add(store,media);store.saveAlbum({name:'drive',sources:[s]});await scan(store,[s]);fs.renameSync(media,path.join(root,'old-drive'));fs.mkdirSync(media);fs.writeFileSync(path.join(media,'new.png'),png);await scan(store,[s]);assert.equal(store.sources()[0].error,'SOURCE_IDENTITY_CHANGED');assert.equal(store.query()[0].name,'old.png');
+});
+test('symbolic links are skipped and cannot escape selected roots',async t=>{
+ const {root,media,store}=setup(t);const outside=path.join(root,'outside');fs.mkdirSync(outside);fs.writeFileSync(path.join(outside,'private.png'),png);fs.symlinkSync(outside,path.join(media,'linked'),'dir');const s=add(store,media);store.saveAlbum({name:'safe',sources:[s]});await scan(store,[s]);assert.equal(store.count(),0);
+});
+test('source removal rolls back atomically if an invalid source is supplied',t=>{const {store,media}=setup(t);const source=add(store,media),a=store.saveAlbum({name:'valid',sources:[source]});assert.throws(()=>store.saveAlbum({id:a,name:'invalid',sources:[999]}));assert.equal(store.albums()[0].name,'valid');assert.equal(store.sources({albumId:a}).length,1);});
+test('summary counters remain consistent through metadata changes, overlapping membership edits and complete album removal',t=>{
+ const {store,media,root}=setup(t);const other=path.join(root,'other');fs.mkdirSync(other);const s1=add(store,media),s2=add(store,other);const a=store.saveAlbum({name:'a',sources:[s1,s2]}),b=store.saveAlbum({name:'b',sources:[s2]});
+ const photo={identity:'identity',name:'match.jpg',name_sort:'match.jpg',ext:'jpg',kind:'photo',size:100,mtime:0,taken:'2024-01-01T12:00:00',time_source:'exif',revision:'1',metadata:'{}'};
+ store.upsertPhoto(photo,s1,'match.jpg','x');store.upsertPhoto(photo,s2,'match.jpg','x');
+ const check=()=>{for(const f of [{},{albumId:a},{albumId:b},{favorite:true},{albumId:a,ext:'jpg'},{kind:'video'},{from:'2025-01-01'}]){assert.equal(store.count(f),store.count({...f,q:'match'}));assert.deepEqual(store.timeline({...f,granularity:'year'}),store.timeline({...f,q:'match',granularity:'year'}));}};
+ check();store.favorite({id:1,value:true});check();store.upsertPhoto({...photo,taken:'2025-02-03T10:00:00',revision:'2'},s1,'match.jpg','y');check();store.saveAlbum({id:a,name:'a',sources:[s1]});check();store.deleteAlbum({id:b});check();store.deleteAlbum({id:a});check();assert.equal(store.stats().media,0);
+});
+test('relocating a source preserves media identity and global favorites',async t=>{const {store,media,root}=setup(t);fs.writeFileSync(path.join(media,'image.png'),png);const s=add(store,media);store.saveAlbum({name:'move',sources:[s]});await scan(store,[s]);const id=store.query()[0].id;store.favorite({id,value:true});const moved=path.join(root,'moved');fs.renameSync(media,moved);store.relocateSource({id:s,path:moved,realPath:moved,identity:directoryIdentity(fs.statSync(moved),moved)});await scan(store,[s]);assert.equal(store.count(),1);assert.equal(store.query()[0].id,id);assert.equal(store.query()[0].favorite,1);});
+test('cache usage counter tracks insert, replacement and deletion without scanning the cache table',t=>{const {store,media}=setup(t);const source=add(store,media);store.saveAlbum({name:'cache',sources:[source]});store.upsertPhoto({identity:'cache-file',name:'test.jpg',name_sort:'test.jpg',ext:'jpg',kind:'photo',size:1,mtime:0,taken:'2024-01-01',time_source:'modified',metadata:'{}',revision:'1'},source,'test.jpg','1');store.sql('INSERT INTO caches(photo_id,revision,bytes,accessed) VALUES (1,?,?,?)').run('1',100,1);assert.equal(store.stats().cacheBytes,100);store.sql('UPDATE caches SET bytes=200,revision=? WHERE photo_id=1').run('2');assert.equal(store.stats().cacheBytes,200);store.sql('DELETE FROM caches WHERE photo_id=1').run();assert.equal(store.stats().cacheBytes,0);});
+test('legacy thumbnail migration keeps offline previews, photo IDs, favorites and covers while scheduling repair',t=>{
+ const {DatabaseSync}=require('node:sqlite');const {cacheFiles,CACHE_ENGINE}=require('../app/cache-files.cjs');const root=fs.mkdtempSync(path.join(os.tmpdir(),'chrono-cache-migration-')),media=path.join(root,'media'),data=path.join(root,'data');fs.mkdirSync(media);fs.writeFileSync(path.join(media,'original.png'),png);let store=new Store(data);t.after(()=>{store.close();fs.rmSync(root,{recursive:true,force:true});});const source=add(store,media),album=store.saveAlbum({name:'keep',sources:[source]});
+ const id=store.upsertPhoto({identity:'legacy-file',name:'original.png',name_sort:'original.png',ext:'png',kind:'photo',size:png.length,mtime:0,taken:'2025-01-01',time_source:'modified',revision:'old',metadata:'{}'},source,'original.png','1');store.favorite({id,value:true});store.cover({albumId:album,id});store.sql("UPDATE sources SET status='offline'").run();store.sql("UPDATE photos SET cache_state='ready'").run();const files=cacheFiles(data,{id,revision:'old',engine:0});fs.mkdirSync(path.dirname(files.thumb));for(const f of Object.values(files))fs.writeFileSync(f,'old preview');store.sql('INSERT INTO caches(photo_id,revision,bytes,accessed) VALUES (?,?,?,?)').run(id,'old',22,1);store.close();
+ const old=new DatabaseSync(path.join(data,'chronoalbum.sqlite'));old.exec('ALTER TABLE caches DROP COLUMN engine; PRAGMA user_version=3');old.close();store=new Store(data);
+ assert.equal(store.sql('PRAGMA user_version').get().user_version,4);assert.equal(store.sql('SELECT engine FROM caches').get().engine,0);assert.equal(store.detail({id}).cache_state,'pending');assert.equal(store.detail({id}).favorite,1);assert.equal(store.albums()[0].cover_id,id);assert.equal(store.count(),1);assert.equal(store.stats().cacheBytes,22);for(const f of Object.values(files))assert.equal(fs.readFileSync(f,'utf8'),'old preview');assert.notEqual(cacheFiles(data,{id,revision:'old',engine:CACHE_ENGINE}).thumb,files.thumb);assert.deepEqual(fs.readFileSync(path.join(media,'original.png')),png);
+});
