@@ -4,9 +4,11 @@ By [栈外手记](https://www.toparrow.top/web/publisher/%E6%A0%88%E5%A4%96%E6%8
 
 Bring local folders together into albums. Browse, search, and favorite photos and videos while keeping originals in place.
 
-![screenshot](https://cos.toparrow.top/appscreenshot/20261116_7df0218339824e01.jpg)
+![screenshot](https://cos.toparrow.top/appscreenshot/20261202_1d66c1afba602ce3.png)
 
-![screenshot](https://cos.toparrow.top/appscreenshot/20261116_d461185bd9b83c8b.jpg)
+![screenshot](https://cos.toparrow.top/appscreenshot/20261202_a65b08f17094a2d0.png)
+
+![screenshot](https://cos.toparrow.top/appscreenshot/20261202_4f89c27a0d1ac0fe.png)
 
 **Tags:** Photo Organizing
 
